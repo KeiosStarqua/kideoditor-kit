@@ -1,0 +1,11 @@
+name: youtube-1080p
+description: YouTube 1080p H.264 delivery.
+width: 1920
+height: 1080
+fit: fit
+video_codec: libx264
+video_preset: medium
+crf: 20
+pixel_format: yuv420p
+audio_codec: aac
+audio_bitrate: 192k

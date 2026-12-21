@@ -1,0 +1,8 @@
+name: warm-dream
+description: Warm soft look with gentle bloom, vignette and film grain.
+filters:
+  - eq: {contrast: 1.05, saturation: 1.08, gamma: 1.02}
+  - colortemperature: {temperature: 5200}
+  - gblur: {sigma: 0.6}
+  - vignette: {}
+  - noise: {alls: 4, allf: "t+u", all_seed: 7}

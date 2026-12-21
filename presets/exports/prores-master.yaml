@@ -1,0 +1,8 @@
+name: prores-master
+description: Apple ProRes 422 HQ master for editing handoff (.mov).
+video_codec: prores_ks
+video_preset: null
+pixel_format: yuv422p10le
+audio_codec: pcm_s16le
+audio_bitrate: ""
+extra_args: ["-profile:v", "3"]

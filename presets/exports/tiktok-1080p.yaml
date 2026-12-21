@@ -1,0 +1,11 @@
+name: tiktok-1080p
+description: Vertical TikTok 1080x1920 delivery (center crop).
+width: 1080
+height: 1920
+fit: cover
+video_codec: libx264
+video_preset: fast
+crf: 21
+pixel_format: yuv420p
+audio_codec: aac
+audio_bitrate: 192k

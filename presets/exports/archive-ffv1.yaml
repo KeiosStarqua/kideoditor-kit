@@ -1,0 +1,7 @@
+name: archive-ffv1
+description: Lossless FFV1 archive master with FLAC audio (.mkv).
+video_codec: ffv1
+video_preset: null
+pixel_format: yuv420p
+audio_codec: flac
+audio_bitrate: ""

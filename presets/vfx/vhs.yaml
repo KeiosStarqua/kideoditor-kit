@@ -1,0 +1,9 @@
+name: vhs
+description: Retro videotape look with chroma shift, noise, soft focus and faded contrast.
+filters:
+  - gblur: {sigma: 0.4}
+  - unsharp: {lx: 5, ly: 5, la: 0.6}
+  - chromashift: {cbh: 2, crh: -2}
+  - noise: {alls: 10, allf: t+u, all_seed: 0}
+  - curves: {master: "0/0.03 0.5/0.52 1/0.96"}
+  - eq: {saturation: 0.85, contrast: 1.04}

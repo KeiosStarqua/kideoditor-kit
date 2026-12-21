@@ -1,0 +1,5 @@
+name: black-and-white
+description: Classic monochrome with a gentle contrast boost.
+filters:
+  - hue: {s: 0}
+  - eq: {contrast: 1.1, gamma: 1.05}

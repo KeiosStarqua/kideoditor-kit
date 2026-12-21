@@ -1,0 +1,11 @@
+name: youtube-720p
+description: Compact YouTube 720p H.264 delivery.
+width: 1280
+height: 720
+fit: fit
+video_codec: libx264
+video_preset: fast
+crf: 22
+pixel_format: yuv420p
+audio_codec: aac
+audio_bitrate: 160k

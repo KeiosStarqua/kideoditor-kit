@@ -1,0 +1,6 @@
+name: vintage
+description: Faded vintage grade with lifted blacks and reduced saturation.
+filters:
+  - curves: {preset: vintage}
+  - colorbalance: {rs: 0.06, bs: -0.04, rh: 0.05, bh: -0.03}
+  - eq: {contrast: 0.95, saturation: 0.82, brightness: 0.02}

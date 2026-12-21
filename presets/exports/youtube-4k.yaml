@@ -1,0 +1,11 @@
+name: youtube-4k
+description: YouTube 4K UHD H.264 delivery.
+width: 3840
+height: 2160
+fit: fit
+video_codec: libx264
+video_preset: medium
+crf: 18
+pixel_format: yuv420p
+audio_codec: aac
+audio_bitrate: 256k

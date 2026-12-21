@@ -1,0 +1,7 @@
+name: cold-noir
+description: Cold high-contrast monochrome look with deep shadows and a vignette.
+filters:
+  - colortemperature: {temperature: 9000}
+  - hue: {s: 0}
+  - curves: {preset: strong_contrast}
+  - vignette: {angle: 0.65}

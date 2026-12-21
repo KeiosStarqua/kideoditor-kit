@@ -1,0 +1,6 @@
+name: cinematic
+description: Slightly higher contrast with muted saturation, split tone and a subtle vignette.
+filters:
+  - eq: {contrast: 1.08, saturation: 0.92}
+  - colorbalance: {rs: -0.03, bs: 0.02, rh: 0.03, bh: -0.02}
+  - vignette: {}

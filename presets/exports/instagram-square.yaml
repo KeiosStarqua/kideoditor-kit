@@ -1,0 +1,11 @@
+name: instagram-square
+description: Instagram feed square 1080x1080 delivery.
+width: 1080
+height: 1080
+fit: cover
+video_codec: libx264
+video_preset: fast
+crf: 21
+pixel_format: yuv420p
+audio_codec: aac
+audio_bitrate: 192k

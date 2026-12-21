@@ -1,0 +1,30 @@
+# Example timeline project. Clip/audio/subtitle paths resolve against this file's directory.
+name: promo
+canvas:
+  width: 1920
+  height: 1080
+  fps: 30
+  background: black
+clips:
+  - source: clips/intro.mp4
+    start: 0
+    at: 0
+    duration: 4.0
+    track: 0
+    fit: contain
+  - source: clips/overlay.mp4
+    start: 2.0
+    at: 0.5
+    duration: 3.0
+    track: 1
+    fit: cover
+    filters:
+      - eq=contrast=1.05:saturation=1.1
+audio:
+  - source: audio/music.wav
+    start: 0
+    loop: true
+    volume_db: -6.0
+    fade_in: 1.0
+    fade_out: 1.5
+subtitles: captions.srt

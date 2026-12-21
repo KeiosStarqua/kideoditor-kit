@@ -1,0 +1,5 @@
+name: teal-orange
+description: Cool teal shadows and warm orange highlights for a blockbuster color split.
+filters:
+  - colorbalance: {rs: -0.05, gs: 0.03, bs: 0.08, rh: 0.08, gh: 0.02, bh: -0.06}
+  - eq: {contrast: 1.06, saturation: 1.1}

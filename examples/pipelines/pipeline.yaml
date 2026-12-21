@@ -1,0 +1,17 @@
+# Example pipeline config. Relative source paths resolve against this file's directory.
+# Run with: kd pipeline run examples/pipelines/pipeline.yaml
+source: clips/input.mp4
+workdir: renders
+steps:
+  - id: cut
+    op: edit.trim
+    args: {start: 0, end: 5}
+    out: cut.mp4
+  - id: look
+    op: vfx.apply_chain
+    args: {preset: cinematic}
+    out: graded.mp4
+  - id: final
+    op: export.render
+    args: {preset: youtube-1080p}
+    out: final.mp4

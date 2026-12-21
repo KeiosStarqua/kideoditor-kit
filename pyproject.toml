@@ -1,0 +1,45 @@
+[project]
+name = "kideoditor-kit"
+version = "0.1.0"
+description = "A programmable video editing and VFX toolkit: media inspection, editing, effects, compositing, subtitles, analysis, timelines and FFmpeg pipelines."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+  "typer>=0.12",
+  "rich>=13",
+  "pydantic>=2",
+  "pyyaml>=6",
+]
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.11"]
+
+[project.scripts]
+kd = "kideoditor_kit.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/kideoditor_kit"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"presets/exports" = "kideoditor_kit/presets/exports"
+"presets/vfx" = "kideoditor_kit/presets/vfx"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I"]
+
+[tool.mypy]
+python_version = "3.12"
+ignore_missing_imports = true

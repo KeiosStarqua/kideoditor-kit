@@ -1,0 +1,12 @@
+name: webm-vp9-1080p
+description: WebM VP9 1080p with Opus audio.
+width: 1920
+height: 1080
+fit: fit
+video_codec: libvpx-vp9
+crf: 32
+video_bitrate: "0"
+pixel_format: yuv420p
+audio_codec: libopus
+audio_bitrate: 128k
+extra_args: ["-row-mt", "1", "-deadline", "good", "-cpu-used", "2"]

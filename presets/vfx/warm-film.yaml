@@ -1,0 +1,6 @@
+name: warm-film
+description: Warm color temperature with soft film contrast and mild grain.
+filters:
+  - colortemperature: {temperature: 4800}
+  - curves: {master: "0/0 0.25/0.22 0.75/0.8 1/1"}
+  - noise: {alls: 6, allf: t+u, all_seed: 3}

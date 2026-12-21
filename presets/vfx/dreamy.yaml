@@ -1,0 +1,6 @@
+name: dreamy
+description: Soft glow with lifted shadows and pastel saturation.
+filters:
+  - gblur: {sigma: 0.8}
+  - curves: {master: "0/0.04 0.5/0.56 1/1"}
+  - eq: {saturation: 1.05, brightness: 0.03, contrast: 0.96}
