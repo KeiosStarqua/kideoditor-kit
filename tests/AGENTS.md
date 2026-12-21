@@ -9,8 +9,13 @@ public CLI contracts.
 ## Ownership
 
 - `tests/unit/<area>/` — pure or mocked tests for a domain/core area; no ffmpeg invocation.
+  Includes new architecture-layer areas: `adapters/`, `execution/`, `contracts/`,
+  `application/`, `sdk/`, `architecture/`.
 - `tests/integration/<area>/` — real ffmpeg/ffprobe workflows using tiny synthetic clips.
-- `tests/contract/cli/` — public CLI envelope, output mode, exit codes and help contracts.
+- `tests/contract/cli/` — public CLI envelope, output mode, exit codes and help contracts,
+  including `backend list` and `ffmpeg info` namespaces.
+- `tests/unit/architecture/` — AST dependency-boundary checks (execution stdlib-only,
+  contracts/adapters/domains import direction, no subprocess outside execution).
 - `tests/fixtures/media.py` — shared synthetic fixture helpers `make_video`, `make_audio`,
   `make_image`, `probe_duration`; also `tests/fixtures/README.md`. Prefer inline `tmp_path`
   outputs for everything else.

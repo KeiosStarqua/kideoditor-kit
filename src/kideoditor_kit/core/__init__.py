@@ -6,34 +6,34 @@ import importlib
 from typing import Any
 
 _EXPORTS = {
-    "FFmpegError": "ffmpeg",
-    "FFmpegNotFoundError": "ffmpeg",
-    "ffmpeg_available": "ffmpeg",
-    "ffmpeg_executable": "ffmpeg",
-    "ffmpeg_version": "ffmpeg",
-    "ffprobe_available": "ffmpeg",
-    "ffprobe_executable": "ffmpeg",
-    "has_filter": "ffmpeg",
-    "probe": "ffmpeg",
-    "run_ffmpeg": "ffmpeg",
-    "MediaInfo": "models",
-    "StreamInfo": "models",
-    "RenderResult": "render",
-    "check_output": "render",
-    "DEFAULT_AUDIO_ARGS": "render",
-    "DEFAULT_VIDEO_ARGS": "render",
-    "default_encode_args": "render",
-    "faststart_args": "render",
-    "render_media": "render",
-    "scale_filter": "render",
-    "DEFAULT_FPS": "timebase",
-    "format_time": "timebase",
-    "format_timecode": "timebase",
-    "frames_to_seconds": "timebase",
-    "parse_frame_rate": "timebase",
-    "parse_time": "timebase",
-    "seconds_to_frames": "timebase",
-    "snap_seconds": "timebase",
+    "FFmpegError": "kideoditor_kit.adapters.ffmpeg.client",
+    "FFmpegNotFoundError": "kideoditor_kit.adapters.ffmpeg.client",
+    "ffmpeg_available": "kideoditor_kit.adapters.ffmpeg.client",
+    "ffmpeg_executable": "kideoditor_kit.adapters.ffmpeg.client",
+    "ffmpeg_version": "kideoditor_kit.adapters.ffmpeg.client",
+    "ffprobe_available": "kideoditor_kit.adapters.ffmpeg.client",
+    "ffprobe_executable": "kideoditor_kit.adapters.ffmpeg.client",
+    "has_filter": "kideoditor_kit.adapters.ffmpeg.client",
+    "run_ffmpeg": "kideoditor_kit.adapters.ffmpeg.client",
+    "probe": "kideoditor_kit.adapters.ffmpeg.probe",
+    "MediaInfo": "kideoditor_kit.contracts.media",
+    "StreamInfo": "kideoditor_kit.contracts.media",
+    "RenderResult": "kideoditor_kit.adapters.ffmpeg.render",
+    "check_output": "kideoditor_kit.adapters.ffmpeg.render",
+    "render_media": "kideoditor_kit.adapters.ffmpeg.render",
+    "DEFAULT_AUDIO_ARGS": "kideoditor_kit.adapters.ffmpeg.arguments",
+    "DEFAULT_VIDEO_ARGS": "kideoditor_kit.adapters.ffmpeg.arguments",
+    "default_encode_args": "kideoditor_kit.adapters.ffmpeg.arguments",
+    "faststart_args": "kideoditor_kit.adapters.ffmpeg.arguments",
+    "scale_filter": "kideoditor_kit.adapters.ffmpeg.arguments",
+    "DEFAULT_FPS": "kideoditor_kit.core.timebase",
+    "format_time": "kideoditor_kit.core.timebase",
+    "format_timecode": "kideoditor_kit.core.timebase",
+    "frames_to_seconds": "kideoditor_kit.core.timebase",
+    "parse_frame_rate": "kideoditor_kit.core.timebase",
+    "parse_time": "kideoditor_kit.core.timebase",
+    "seconds_to_frames": "kideoditor_kit.core.timebase",
+    "snap_seconds": "kideoditor_kit.core.timebase",
 }
 
 __all__ = [
@@ -69,10 +69,10 @@ __all__ = [
 
 
 def __getattr__(name: str) -> Any:
-    """Load core symbols from their submodule on first access."""
+    """Load core symbols from their canonical module on first access."""
     module_name = _EXPORTS.get(name)
     if module_name is None:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-    value = getattr(importlib.import_module(f".{module_name}", __name__), name)
+    value = getattr(importlib.import_module(module_name), name)
     globals()[name] = value
     return value

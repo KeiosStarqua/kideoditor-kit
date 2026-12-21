@@ -94,8 +94,20 @@ _EDIT_OPS = (
 )
 
 
-def registry() -> dict[str, Callable[..., Any]]:
-    """Build the op name -> callable registry (functions imported lazily per call)."""
+_BACKEND_OPS: dict[str, dict[str, Callable[..., Any]]] = {}
+
+
+def register_ops(backend: str, operations: dict[str, Callable[..., Any]]) -> None:
+    """Register pipeline operations for a non-FFmpeg backend."""
+    if backend == "ffmpeg":
+        raise ValueError("cannot register ops for built-in ffmpeg backend")
+    _BACKEND_OPS.setdefault(backend, {}).update(operations)
+
+
+def registry(backend: str = "ffmpeg") -> dict[str, Callable[..., Any]]:
+    """Build the op name -> callable registry for a backend (ops imported lazily)."""
+    if backend != "ffmpeg":
+        return dict(_BACKEND_OPS.get(backend, {}))
     ops: dict[str, Callable[..., Any]] = {}
     for name in _EDIT_OPS:
         ops[f"edit.{name}"] = _op(f"edit:{name}")

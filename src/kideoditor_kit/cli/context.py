@@ -133,11 +133,11 @@ def render_command_result(
 
 def load_media(path: Path) -> Any:
     """Check existence and probe a media file, mapping failures to CLI errors."""
-    from ..core import probe
+    from ..application.media import probe_media
 
     require_path(path)
     try:
-        return probe(path)
+        return probe_media(path)
     except Exception as exc:
         if isinstance(exc, (FileNotFoundError, ValueError)):
             raise

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -60,6 +60,16 @@ def _config_base(path: str | Path) -> tuple[PipelineConfig, Path]:
     return config, target.resolve().parent
 
 
+def _backend_known(name: str) -> bool:
+    from ..adapters.registry import get_registry
+
+    try:
+        get_registry().get(name)
+    except ValueError:
+        return False
+    return True
+
+
 def plan_pipeline(
     path: str | Path,
     *,
@@ -72,11 +82,13 @@ def plan_pipeline(
         if workdir is not None
         else resolve_path(config.workdir, base_dir)
     )
-    ops = registry()
     source = resolve_path(config.source, base_dir)
     steps: list[dict[str, Any]] = []
     previous: Path | None = None
     for index, step in enumerate(config.steps):
+        if not _backend_known(step.backend):
+            raise ValueError(f"unknown pipeline backend: {step.backend}")
+        ops = registry(backend=step.backend)
         if step.op not in ops:
             raise ValueError(f"unknown pipeline op: {step.op}")
         input_path = (
@@ -87,6 +99,7 @@ def plan_pipeline(
             {
                 "index": index,
                 "id": step.id,
+                "backend": step.backend,
                 "op": step.op,
                 "args": resolve_args(step.args, base_dir),
                 "input": str(input_path),
@@ -112,8 +125,17 @@ def validate_pipeline(path: str | Path) -> dict[str, Any]:
         config, base_dir = _config_base(path)
     except Exception as exc:  # noqa: BLE001
         return {"ok": False, "issues": [{"code": "CONFIG_ERROR", "message": str(exc)}]}
-    ops = registry()
+    ops_cache: dict[str, dict[str, Callable[..., Any]]] = {}
     for step in config.steps:
+        if not _backend_known(step.backend):
+            issues.append(
+                {
+                    "code": "UNKNOWN_BACKEND",
+                    "message": f"step {step.id}: unknown backend '{step.backend}'",
+                }
+            )
+            continue
+        ops = ops_cache.setdefault(step.backend, registry(backend=step.backend))
         if step.op not in ops:
             issues.append(
                 {
@@ -180,7 +202,6 @@ def run_pipeline(
         if workdir is not None
         else resolve_path(config.workdir, base_dir)
     )
-    ops = registry()
     wanted = set(only) if only is not None else None
     if wanted is not None:
         unknown = wanted - {step.id for step in config.steps}
@@ -200,6 +221,7 @@ def run_pipeline(
         out_path = work / step.out
         args = resolve_args(step.args, base_dir)
         payload = {
+            "backend": step.backend,
             "op": step.op,
             "args": args,
             "input": _file_fingerprint(input_path),
@@ -211,6 +233,14 @@ def run_pipeline(
             previous = out_path
             previous_key = key
             continue
+        if not _backend_known(step.backend):
+            error = f"unknown pipeline backend: {step.backend}"
+            results.append(StepResult(step.id, "failed", key, step.op, str(out_path), error=error))
+            failed = True
+            previous = out_path
+            previous_key = key
+            continue
+        ops = registry(backend=step.backend)
         if step.op not in ops:
             error = f"unknown pipeline op: {step.op}"
             results.append(StepResult(step.id, "failed", key, step.op, str(out_path), error=error))

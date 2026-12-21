@@ -18,13 +18,21 @@ filters (`xfade`, `drawtext`, `subtitles`, `zoompan`, `palettegen`, `chromakey`,
 
 ## Repo layout
 
-- `src/kideoditor_kit/core/` — models, ffmpeg execution, render safety, timebase, escaping.
-- `src/kideoditor_kit/domains/<domain>/` — editing, VFX, compositing, audio, subtitles,
-  analysis, export and timeline domains.
-- `src/kideoditor_kit/pipeline/` — cached sequential pipeline models/ops/runner.
+- `src/kideoditor_kit/core/` — backend-independent timebase plus lazy compatibility shims
+  for legacy media/FFmpeg imports.
+- `src/kideoditor_kit/contracts/` — stable media models, capability names and backend protocols.
+- `src/kideoditor_kit/execution/` — the single subprocess/executable-discovery layer.
+- `src/kideoditor_kit/adapters/` — backend registry and `ffmpeg/` canonical engine adapter
+  (client, probe, filters, arguments, render, per-domain implementations).
+- `src/kideoditor_kit/application/` — backend discovery and media probing use cases.
+- `src/kideoditor_kit/sdk/` — curated public Python API.
+- `src/kideoditor_kit/domains/<domain>/` — pure domain models/parsers plus public facades
+  re-exporting FFmpeg adapter implementations where needed.
+- `src/kideoditor_kit/pipeline/` — cached sequential pipeline models, backend-aware op registry
+  and runner.
 - `src/kideoditor_kit/presets/` — YAML preset loader package (data lives in root `presets/`).
-- `src/kideoditor_kit/cli/` — Typer `kd` app, shared context/options/output/errors, and
-  `commands/<domain>.py`.
+- `src/kideoditor_kit/cli/` — Typer `kd` app, shared context/options/output/errors,
+  `commands/<domain>.py`, `commands/backend.py` and `commands/engines/<engine>.py`.
 - `presets/{exports,vfx}/*.yaml` — bundled presets (force-included in the wheel).
 - `tests/{unit,integration,contract}/` — test suites; `tests/fixtures/media.py` builds tiny
   synthetic clips with ffmpeg.

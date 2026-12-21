@@ -60,8 +60,8 @@ specific project, clip name, absolute path, asset, resolution or timeline in SDK
 - Install or refresh the `kd` CLI (after CLI changes) with `just install`
   (`uv tool install --force --editable .`); do not use ad-hoc install commands.
 - Do not edit `pyproject.toml` / `uv.lock` unless you are the lead; ask for dependencies.
-  Runtime dependencies are intentionally light: `typer`, `rich`, `pydantic`, `pyyaml`; all
-  media work is FFmpeg/ffprobe via `core.ffmpeg`.
+  Runtime dependencies are intentionally light: `typer`, `rich`, `pydantic`, `pyyaml`; current
+  media work is FFmpeg/ffprobe via the `adapters/ffmpeg` backend.
 - FFmpeg/ffprobe are resolved from `KIDEODITOR_FFMPEG` / `KIDEODITOR_FFPROBE` first, then
   `PATH`. Missing binaries raise `FFmpegNotFoundError` (CLI exit 6).
 - All media processing is non-destructive: operations return a new `RenderResult` and write
@@ -81,11 +81,26 @@ specific project, clip name, absolute path, asset, resolution or timeline in SDK
 
 ### Architecture Principles
 
-Code follows **Clean Architecture**: dependencies point inward. Core primitives (`core/`)
-never import domains or CLI. Domain modules under `domains/` import only `core`, `presets`,
-sibling domains and the standard library (analysis/quality may use `core.probe`); CLI modules
-under `cli/` orchestrate SDK calls and contain no media logic. `pipeline/` orchestrates domains
-through a registry and imports them lazily per call.
+Code follows **Clean Architecture**: dependencies point inward. Package boundaries:
+
+- `core/` holds backend-independent timebase primitives; legacy media/ffmpeg names are
+  lazy compatibility re-exports.
+- `contracts/` owns stable models (`MediaInfo`, `StreamInfo`), capability names and small
+  `Backend` / `MediaProbe` protocols; it imports no adapters, application, domains or CLI.
+- `execution/` is the only layer that invokes subprocesses (`run_process`) or resolves
+  executables (`find_executable`); it imports only the standard library.
+- `adapters/ffmpeg/` owns all FFmpeg/ffprobe implementation and FFmpeg-specific argument/filter
+  builders. `adapters/registry.py` registers backends by name and capability.
+- `application/` orchestrates use cases (`list_backends`, `resolve_backend`, `probe_media`)
+  without exposing engine details to callers.
+- `domains/` keeps pure models, parsers, validation and compatibility shims; FFmpeg-backed
+  implementations live in `adapters/ffmpeg/<domain>.py`, and domain shims re-export them.
+- `sdk/` is the curated public Python API; `cli/` orchestrates SDK/application calls and
+  contains no media logic. `pipeline/` orchestrates domain ops through a backend-aware
+  registry and imports them lazily per call.
+
+Domain pure modules import only `core`, `presets`, sibling domains and stdlib; they never
+import `cli` or `pipeline`. Adapters never import `cli` or `pipeline`.
 
 #### SOLID
 
@@ -94,7 +109,8 @@ through a registry and imports them lazily per call.
   editing stable code.
 - **L**: Subtypes must honor base contracts (every render op returns `RenderResult`).
 - **I**: Small, role-specific interfaces.
-- **D**: Inner layers depend on abstractions (`core.ffmpeg`, `core.render`), not concrete tools.
+- **D**: Inner layers depend on abstractions (`contracts`, `execution`), not concrete engines;
+  engine-specific code stays in `adapters/`.
 
 #### Deep modules
 
@@ -102,18 +118,40 @@ Prefer modules with simple interfaces and substantial hidden complexity (e.g. ti
 planner builds a full filter_complex graph behind `render_timeline`). Avoid shallow
 pass-through wrappers. Split only when a module hides real complexity.
 
-### Core Contracts (`core/`)
+### Core & Media Contracts (`core/`, `contracts/`, `adapters/`, `execution/`)
+
+Canonical imports live in `adapters.ffmpeg`, `contracts` and `application`; the old `core`
+imports remain as lazy compatibility re-exports (including `core.ffmpeg`, `core.filter`,
+`core.render`, `core.models`). New code should use:
 
 ```python
-from kideoditor_kit.core import (
-    MediaInfo, StreamInfo, probe,
+from kideoditor_kit.adapters.ffmpeg import (
+    FFmpegError, FFmpegNotFoundError, probe, run_ffmpeg, ffmpeg_stderr,
     RenderResult, render_media, check_output,
     default_encode_args, faststart_args, scale_filter,
-    parse_time, format_time, format_timecode, parse_frame_rate,
-    run_ffmpeg, ffmpeg_stderr, FFmpegError, FFmpegNotFoundError,
+    quote_filter_path, escape_filter_text,
 )
-from kideoditor_kit.core.filter import escape_filter_text, quote_filter_path
+from kideoditor_kit.contracts import Backend, MediaInfo, StreamInfo, MediaProbe
+from kideoditor_kit.adapters import BackendRegistry, get_registry
+from kideoditor_kit.execution import run_process, find_executable
+from kideoditor_kit.application import list_backends, resolve_backend, probe_media
+from kideoditor_kit.sdk import (
+    probe_media, MediaInfo, RenderResult, TimelineProject, render_timeline,
+    load_pipeline, run_pipeline,
+)
 ```
+
+- `execution.run_process(command, *, timeout=None, cwd=None) -> ProcessResult` captures text
+  stdout/stderr and raises `ProcessNotFoundError` / `ProcessTimeoutError`; `find_executable`
+  checks an optional env var override before `PATH`. No other SDK module calls `subprocess`.
+- `contracts` defines `MediaInfo`/`StreamInfo`, capability string constants, and small
+  `Backend` (`name`, `capabilities`, `available()`, `version()`) and `MediaProbe` protocols.
+- `adapters.registry` provides `BackendRegistry` (`register`, `get`, `resolve`,
+  `list`), `create_registry()` and the process-wide `get_registry()`; default registry contains
+  the `ffmpeg` backend (advertises all current capabilities, available when both binaries
+  resolve). `application.probe_media` resolves a `media.probe` backend and delegates to it.
+- `sdk` is the curated public API for scripts; import `kideoditor_kit.sdk` explicitly when you
+  want the full surface (keeps `kd --version`/`--help` light).
 
 - `probe(path) -> MediaInfo`: ffprobe JSON → pydantic models `MediaInfo`/`StreamInfo`.
   `MediaInfo` properties: `.video`, `.audio`, `.video_streams`, `.audio_streams`,
@@ -151,8 +189,13 @@ from kideoditor_kit.core.filter import escape_filter_text, quote_filter_path
 
 | Area | Files | Public API |
 | --- | --- | --- |
-| core | `core/*` | `MediaInfo`, `StreamInfo`, `probe`, `RenderResult`, `render_media`, `check_output`, `run_ffmpeg`, `ffmpeg_stderr`, `default_encode_args`, `scale_filter`, timebase, filter escaping |
-| domains.edit | `domains/edit/*` | `trim`, `split`, `concat`, `crop`, `resize`, `rotate`, `flip`, `speed`, `fade`, `loop`, `reverse`, `fps`, `remux`, `strip_metadata`, `extract_frames`, `thumbnail`, `contact_sheet`, `gif`; CLI `kd edit ...` |
+| core | `core/*` | backend-independent `timebase`; lazy compatibility re-exports for legacy `core.ffmpeg`/`filter`/`render`/`models` and `core.__init__` exports |
+| execution | `execution/*` | `ProcessResult`, `run_process`, `find_executable`, `ExecutionError`, `ProcessNotFoundError`, `ProcessTimeoutError` |
+| contracts | `contracts/*` | `MediaInfo`, `StreamInfo`, capability constants, `Backend`/`MediaProbe` protocols |
+| adapters | `adapters/*`, `adapters/ffmpeg/*` | `BackendRegistry`, `create_registry`, `get_registry`, `FFmpegBackend`; canonical FFmpeg client/probe/filter/arg/render helpers and per-domain FFmpeg implementations (`edit`, `vfx`, `compose`, `audio`, `analysis`, `subtitles`, `export`, `timeline`) |
+| application | `application/*` | `list_backends`, `resolve_backend`, `probe_media` use cases |
+| sdk | `sdk/*` | curated public Python API re-exports (media, backends, timeline, pipeline) |
+| domains.edit | `domains/edit/*` | `trim`, `split`, `concat`, `crop`, `resize`, `rotate`, `flip`, `speed`, `fade`, `loop`, `reverse`, `fps`, `remux`, `strip_metadata`, `extract_frames`, `thumbnail`, `contact_sheet`, `gif` (public shims over `adapters/ffmpeg/edit.py`); CLI `kd edit ...` |
 | domains.vfx | `domains/vfx/*`, `presets/vfx/*` | curated filters (`color`, `curves`, `lut`, `blur`, `sharpen`, `vignette`, `grain`, `pixelate`, `edge_detect`, `posterize`, `sepia`, `negate`, `black_and_white`, `denoise`, `glitch`, `vhs`, `zoom_pan`, `stabilize`, `interpolate`, `echo`, `key_background`, `apply_filter`), `EffectChain`/`apply_chain` with YAML filter-spec chains and bundled look presets; CLI `kd vfx ...` |
 | domains.compose | `domains/compose/*` | `overlay`, `watermark`, `position_expression`, `stack` (hstack/vstack/grid), `transition` (xfade/acrossfade, `TRANSITIONS`), `text`/`build_drawtext_filter`, `title_card`; CLI `kd compose ...` |
 | domains.audio | `domains/audio/*` | `extract_audio`, `mute`, `replace_audio` (with `mix`), `normalize_loudness` (single-pass loudnorm); CLI `kd audio ...` |
@@ -161,7 +204,7 @@ from kideoditor_kit.core.filter import escape_filter_text, quote_filter_path
 | domains.export | `domains/export/*`, `presets/exports/*` | `ExportPreset`, `load_export_preset`, `list_export_presets`, `preset_to_ffmpeg_args`, `render_export`; CLI `kd export list|show|render` |
 | domains.timeline | `domains/timeline/*` | `Canvas`, `Clip`, `AudioClip`, `TimelineProject`, `load_timeline`, `validate_timeline`, `plan_timeline`, `build_timeline_command`, `render_timeline`; CLI `kd timeline validate|plan|render` |
 | preset library | `presets/__init__.py`, `presets/{exports,vfx}/*.yaml` | `Preset`, `list_presets`, `get_preset`, `presets_dir` (env `KIDEODITOR_PRESETS_DIR` override; package data first, repo-root fallback) |
-| pipeline | `pipeline/*` | `PipelineConfig`, `PipelineStep`, `load_pipeline`, `validate_pipeline`, `plan_pipeline`, `run_pipeline`, `StepResult`, `registry`, `resolve_args`; CLI `kd pipeline validate|plan|run` |
+| pipeline | `pipeline/*` | `PipelineConfig`, `PipelineStep`, `load_pipeline`, `validate_pipeline`, `plan_pipeline`, `run_pipeline`, `StepResult`, `registry(backend=...)`, `register_ops`, `resolve_args`; CLI `kd pipeline validate|plan|run` |
 
 ### CLI Contracts (`cli/`)
 
@@ -169,6 +212,11 @@ from kideoditor_kit.core.filter import escape_filter_text, quote_filter_path
   `--version` fast path and lazy `app` attribute. `app.py` registers lazy domain command
   modules; add new command modules to `_LAZY_COMMANDS` instead of importing eagerly. Keep SDK
   imports inside impls/lambdas so `--help` stays light.
+- Capability commands stay domain-named (`kd media probe`, `kd edit ...`, etc.); engine-specific
+  commands live under a backend namespace (`kd ffmpeg info` in `cli/commands/engines/ffmpeg.py`).
+  `kd backend list` lists registered backends/capabilities/availability/version via
+  `application.list_backends`. Future engines add a `commands/engines/<engine>.py` module and a
+  lazy entry; no empty engine packages are created up front.
 - Command shape: `kd <domain> [resource] <action> [args] [options]`; domain nouns, verb
   actions, kebab-case names and flags. `--format` is reserved for the CLI output format
   (`text|json`) — never use `--format` for a domain value (e.g. subtitle convert uses `--to`).
@@ -223,21 +271,28 @@ from kideoditor_kit.core.filter import escape_filter_text, quote_filter_path
 
 - Config YAML/JSON: `source`, optional `workdir` (default `out`), non-empty `steps` with unique
   `id`, `op`, optional `args` mapping, `out` (relative inside workdir; no absolute/`..`),
-  optional `source` override. Relative config paths resolve against the config file's
-  directory; explicit `--workdir` resolves relative to the current directory. Known path args
-  (`chain, audio, overlay, subtitles, image, music, fonts_dir`) resolve relative to the config
-  dir.
-- Ops registry (`pipeline.ops.registry()`): `edit.{trim,crop,resize,rotate,flip,speed,fade,
-  loop,reverse,fps,remux,strip_metadata,thumbnail,contact_sheet,gif}`, `vfx.{all domain
-  functions}`, `export.render`, `audio.{extract,mute,normalize}`, `compose.{overlay,watermark,
-  text}`, `subtitle.burn`. Multi-input ops (concat, stack, transition, audio replace) are CLI
-  only. Step input is the previous step's output unless a step `source` overrides it.
-- Cache manifest at `<workdir>/.kideo/manifest.json`: key = SHA-256 of op, resolved args,
+  optional `source` override, optional `backend` (default `"ffmpeg"`). Relative config paths
+  resolve against the config file's directory; explicit `--workdir` resolves relative to the
+  current directory. Known path args (`chain, audio, overlay, subtitles, image, music,
+  fonts_dir`) resolve relative to the config dir.
+- Ops registry (`pipeline.ops.registry(backend="ffmpeg")`): built-in ffmpeg ops are
+  `edit.{trim,crop,resize,rotate,flip,speed,fade,loop,reverse,fps,remux,strip_metadata,
+  thumbnail,contact_sheet,gif}`, `vfx.{all domain functions}`, `export.render`,
+  `audio.{extract,mute,normalize}`, `compose.{overlay,watermark,text}`, `subtitle.burn`.
+  Future engines register their own op dict via `pipeline.register_ops(backend, operations)`
+  (ffmpeg ops are built in and cannot be overridden); registry only returns ops for the chosen
+  backend, so engines need not support a universal feature set. Multi-input ops (concat, stack,
+  transition, audio replace) are CLI only. Step input is the previous step's output unless a
+  step `source` overrides it.
+- `plan_pipeline`/`run_pipeline` validate each step's backend against the adapter registry;
+  `validate_pipeline` reports `UNKNOWN_BACKEND` and `UNKNOWN_OP` structured issues. Cache
+  manifest at `<workdir>/.kideo/manifest.json`: key = SHA-256 of backend, op, resolved args,
   input fingerprint (`path,size,mtime_ns,exists`) and upstream key, truncated to 16 hex. Cached
   steps require matching key + status ok + output file present. `force` re-runs; `--only` skips
   unselected steps (status `skipped`); `--dry-run` calls ops with `dry_run=True, force=True`,
   status `planned`, writes no manifest and no outputs (ops that probe their input can fail if
-  the input is a not-yet-created upstream output).
+  the input is a not-yet-created upstream output). Existing ffmpeg manifests re-run once after
+  the backend field was added to cache keys.
 
 ### Known limitations / gotchas
 
@@ -252,6 +307,15 @@ from kideoditor_kit.core.filter import escape_filter_text, quote_filter_path
   timeline diff command.
 - FFmpeg drawtext emits a harmless fontconfig stderr warning in some environments.
 - Tests require `ffmpeg`/`ffprobe` on PATH (CI installs `ffmpeg`).
+- Compatibility shims: `core.ffmpeg` etc. re-export canonical modules, so monkeypatching a
+  symbol on the old shim namespace (e.g. `core.ffmpeg.ffmpeg_executable`) does not patch the
+  canonical adapter module; patch the canonical path or `adapters.ffmpeg.client`. Domain op
+  shims alias the adapter module in `sys.modules` so existing domain monkeypatch paths still
+  reach live code. `adapters.ffmpeg.probe` is a function attribute on the package; import
+  `kideoditor_kit.adapters.ffmpeg.probe` explicitly for the module.
+- Only `execution/` may call `subprocess`; new engine integrations add a `contracts` backend
+  protocol implementation and `adapters/<engine>/` module (plus `commands/engines/<engine>.py`
+  for engine-specific CLI) rather than adding engine code to `core/` or `domains/`.
 
 ## Verification baseline
 
@@ -264,6 +328,7 @@ Commands run for the v0.1 scaffold (all passing):
 - `uv run mypy src/kideoditor_kit`
 - `uv run python examples/quickstart.py` — renders `artifacts/quickstart/` (gitignored)
 - `uv run kd vfx chain validate examples/vfx/look.yaml` / `presets/vfx/cinematic.yaml`
+- `uv run kd backend list --json` / `uv run kd ffmpeg info --json`
 - `uv build` — sdist + wheel with `kideoditor_kit/presets/{exports,vfx}` data
 
 Remaining ideas / deferred work: timeline transitions and per-clip audio fades, two-pass

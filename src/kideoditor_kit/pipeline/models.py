@@ -19,12 +19,13 @@ class PipelineStep(BaseModel):
     args: dict[str, Any] = Field(default_factory=dict)
     out: str
     source: str | None = None
+    backend: str = "ffmpeg"
 
-    @field_validator("id", "op", "out")
+    @field_validator("id", "op", "out", "backend")
     @classmethod
     def _non_empty(cls, value: str) -> str:
         if not value or not value.strip():
-            raise ValueError("step id/op/out must be non-empty")
+            raise ValueError("step id/op/out/backend must be non-empty")
         return value
 
     @field_validator("out")

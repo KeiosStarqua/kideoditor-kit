@@ -1,14 +1,14 @@
 # kideoditor-kit
 
-**Kideoditor Kit** — a programmable video editing and VFX toolkit for media inspection,
+**Kideoditor Kit** — a programmable multi-engine video editing toolkit for media inspection,
 editing, effects, compositing, audio-on-video, subtitles, analysis, timelines and cached
-FFmpeg pipelines.
+pipelines. FFmpeg is the current built-in engine behind a small backend registry/contract layer.
 
 The package is `kideoditor_kit`, the CLI is `kd`. The SDK is project-agnostic: video projects
 depend on `kideoditor-kit`, never the other way around.
 
 ```python
-from kideoditor_kit.core import probe
+from kideoditor_kit import sdk
 from kideoditor_kit.domains.edit import trim, resize
 from kideoditor_kit.domains.vfx import apply_chain, color
 from kideoditor_kit.domains.compose import overlay, watermark, transition, title_card
@@ -19,7 +19,9 @@ from kideoditor_kit.pipeline import run_pipeline
 
 Runtime requirements: Python 3.12+ and `ffmpeg`/`ffprobe` on `PATH` (override with
 `KIDEODITOR_FFMPEG` / `KIDEODITOR_FFPROBE`). Python dependencies stay light (`typer`, `rich`,
-`pydantic`, `pyyaml`); all media work goes through FFmpeg subprocesses.
+`pydantic`, `pyyaml`). FFmpeg-specific code lives under `adapters/ffmpeg/`; `contracts/`,
+`execution/`, `application/` and `sdk/` are the multi-engine extension boundary. Existing
+`core.*` imports remain available as compatibility shims.
 
 ```sh
 uv sync                 # dev setup
@@ -143,6 +145,10 @@ kd pipeline run pipeline.yaml
 kd pipeline run pipeline.yaml --workdir renders --only look --force
 kd pipeline run pipeline.yaml --dry-run
 
+# Backends
+kd backend list
+kd ffmpeg info
+
 # Version
 kd --version
 kd version --json
@@ -218,14 +224,17 @@ steps:
 ```
 
 Steps chain single-input ops: each step's input is the previous step's output (or its own
-`source` override; the first defaults to config `source`). Known path args (`chain`, `audio`,
-`overlay`, `subtitles`, `image`, `music`, `fonts_dir`) resolve against the config directory.
-Ops registry: `edit.*` (trim, crop, resize, rotate, flip, speed, fade, loop, reverse, fps,
+`source` override; the first defaults to config `source`). Each step may set `backend`
+(default `ffmpeg`); backends are validated against the registry and future engines register
+their own ops via `pipeline.register_ops`. Known path args (`chain`, `audio`, `overlay`,
+`subtitles`, `image`, `music`, `fonts_dir`) resolve against the config directory. Built-in
+FFmpeg ops: `edit.*` (trim, crop, resize, rotate, flip, speed, fade, loop, reverse, fps,
 remux, strip_metadata, thumbnail, contact_sheet, gif), `vfx.*` (all VFX functions incl.
 `apply_chain`), `export.render`, `audio.{extract,mute,normalize}`, `compose.{overlay,watermark,
 text}`, `subtitle.burn`. Cache manifest lives at `<workdir>/.kideo/manifest.json`; steps are
-keyed by op + resolved args + input file fingerprint + upstream key. `--force` reruns,
-`--only` selects steps, `--dry-run` plans commands without rendering or writing the manifest.
+keyed by backend + op + resolved args + input file fingerprint + upstream key. `--force`
+reruns, `--only` selects steps, `--dry-run` plans commands without rendering or writing the
+manifest.
 
 ### Export presets (`presets/exports/*.yaml`)
 
@@ -241,7 +250,12 @@ Preset files are package data (force-included in the wheel) and loaded from
 
 | Module | Responsibility |
 | --- | --- |
-| `core` | `MediaInfo`/`StreamInfo`, `probe`, FFmpeg/ffprobe execution, `RenderResult`/`render_media` safety + encode defaults, timebase, filter escaping |
+| `core` | Backend-independent timebase; lazy compatibility re-exports for legacy media/FFmpeg imports |
+| `contracts` | `MediaInfo`/`StreamInfo`, capability names, small `Backend`/`MediaProbe` protocols |
+| `execution` | Local process execution (`run_process`) and executable discovery (`find_executable`) |
+| `adapters` | `BackendRegistry`, default FFmpeg backend, and canonical `adapters/ffmpeg/` client/probe/filter/args/render + per-domain implementations |
+| `application` | Use cases: `list_backends`, `resolve_backend`, `probe_media` |
+| `sdk` | Curated public Python API (media, backends, timeline, pipeline) |
 | `domains.edit` | Trim, split, concat, crop, resize, rotate, flip, speed, fade, loop, reverse, fps, remux, metadata strip, frame extraction, thumbnail, contact sheet, GIF |
 | `domains.vfx` | Curated VFX filters + pure builders, `EffectChain`/YAML chain parsing, bundled look presets, `apply_chain` |
 | `domains.compose` | Overlay, watermark, stack (hstack/vstack/grid), xfade transitions with acrossfade, drawtext text overlays, title cards |
@@ -251,15 +265,18 @@ Preset files are package data (force-included in the wheel) and loaded from
 | `domains.export` | Strict `ExportPreset` model, preset loading, ffmpeg arg builder, `render_export` |
 | `domains.timeline` | Typed Canvas/Clip/AudioClip/TimelineProject, load/validate, planner, renderer |
 | `presets` | YAML preset loader (`Preset`, `list_presets`, `get_preset`, `presets_dir`) |
-| `pipeline` | Pipeline config models, op registry/path resolution, cached sequential runner |
-| `cli` | Typer app `kd` with lazy domain loading, shared options/context/output/errors and `commands/<domain>.py` |
+| `pipeline` | Pipeline config models (optional per-step `backend`), per-backend op registry/path resolution, cached sequential runner |
+| `cli` | Typer app `kd` with lazy loading, shared options/context/output/errors, `commands/<domain>.py`, `backend list` and engine namespaces |
 
-Package layout: shared primitives in `src/kideoditor_kit/core`, video-production domains under
-`src/kideoditor_kit/domains/*`, pipeline under `src/kideoditor_kit/pipeline`, preset loader
-under `src/kideoditor_kit/presets`, CLI under `src/kideoditor_kit/cli`. Presets live in root
-`presets/{exports,vfx}/`; examples in `examples/`; docs in `docs/`. See
-`docs/architecture/overview.md`, `docs/api/README.md`, `docs/development/README.md` and
-`docs/decisions/README.md`.
+FFmpeg-backed domain implementations live under `src/kideoditor_kit/adapters/ffmpeg/`; the
+matching `domains/` modules keep pure models/parsers and re-export adapter ops through
+compatibility shims. Package layout: contracts, execution, adapters and application in
+`src/kideoditor_kit/{contracts,execution,adapters,application}`, curated public API in
+`src/kideoditor_kit/sdk`, domains under `src/kideoditor_kit/domains/*`, pipeline under
+`src/kideoditor_kit/pipeline`, preset loader under `src/kideoditor_kit/presets`, CLI under
+`src/kideoditor_kit/cli`. Presets live in root `presets/{exports,vfx}/`; examples in
+`examples/`; docs in `docs/`. See `docs/architecture/overview.md`, `docs/api/README.md`,
+`docs/development/README.md` and `docs/decisions/README.md`.
 
 ## Development
 

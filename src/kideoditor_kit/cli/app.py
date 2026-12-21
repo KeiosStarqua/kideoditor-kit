@@ -75,6 +75,16 @@ _LAZY_COMMANDS: dict[str, _LazyCommand] = {
         "pipeline_app",
         "Cached multi-step video processing pipelines.",
     ),
+    "backend": _LazyCommand(
+        ".commands.backend",
+        "backend_app",
+        "Inspect available media backends and capabilities.",
+    ),
+    "ffmpeg": _LazyCommand(
+        ".commands.engines.ffmpeg",
+        "ffmpeg_app",
+        "Inspect the FFmpeg engine backend.",
+    ),
 }
 
 

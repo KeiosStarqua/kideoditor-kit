@@ -16,7 +16,7 @@ media_app = typer.Typer(no_args_is_help=True, help="Media probing, streams and s
 
 
 def media_probe_impl(paths: list[Path]) -> CommandResult:
-    from ...core import probe
+    from ...application.media import probe_media
     from ..errors import require_path
 
     if not paths:
@@ -25,7 +25,7 @@ def media_probe_impl(paths: list[Path]) -> CommandResult:
     human: list[str] = []
     for path in paths:
         require_path(path)
-        info = probe(path)
+        info = probe_media(path)
         files.append(info.to_dict())
         if info.has_video:
             human.append(
